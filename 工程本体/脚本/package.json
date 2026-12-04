@@ -1,0 +1,9 @@
+{
+  "name": "yinmo",
+  "private": true,
+  "type": "module",
+  "description": "Yinmo · 引码 — local panel from prototype to coding-ready plan",
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}

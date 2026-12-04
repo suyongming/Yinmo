@@ -1,0 +1,20 @@
+# dependencies
+工程本体/脚本/node_modules/
+
+# local secrets / machine paths
+配置.json
+当前工作空间.json
+
+# runtime assets
+运行/**
+!运行/.gitkeep
+项目工作空间/**
+!项目工作空间/.gitkeep
+
+# local Docker / ACR packaging (credentials + push scripts stay on this machine)
+deploy/
+
+# editor / OS
+.DS_Store
+Thumbs.db
+*.log

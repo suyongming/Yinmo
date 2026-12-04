@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yinmo · 引码</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #14160f;
+    --panel: #1c1f16;
+    --line: #34382c;
+    --text: #efe7d2;
+    --muted: #b4aa94;
+    --accent: #e2b657;
+    --ok: #b7c77a;
+    --bad: #e07a62;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 "Segoe UI", "PingFang SC", sans-serif;
+  }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 48px; }
+  header p { margin: 0; color: var(--muted); }
+  .title-row { position: relative; text-align: center; padding: 8px 48px 0; }
+  .title-copy p { margin: 0; color: var(--muted); letter-spacing: 0.12em; }
+  h1 { margin: 8px 0 0; font-size: 30px; font-weight: 620; letter-spacing: 0.08em; }
+  .help-wrap { position: absolute; right: 0; top: 8px; }
+  #help-pop {
+    position: absolute;
+    right: 0;
+    top: 40px;
+    width: min(440px, 78vw);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px 18px;
+    z-index: 5;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  #help-pop[hidden] { display: none; }
+  #help-pop p { margin: 0 0 8px; }
+  #help-pop p:last-child { margin: 0; }
+  #help-pop b { color: var(--text); font-weight: 600; }
+  .meta { display: flex; flex-wrap: wrap; gap: 16px 28px; margin-top: 14px; color: var(--muted); font-size: 14px; }
+  .meta b { color: var(--text); font-weight: 600; }
+  ol { list-style: none; margin: 28px 0; padding: 0; display: grid; gap: 12px; }
+  li {
+    display: grid;
+    grid-template-columns: 72px 1fr auto;
+    gap: 16px;
+    align-items: start;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px 18px;
+  }
+  .index { font-variant-numeric: tabular-nums; color: var(--accent); font-size: 20px; padding-top: 2px; }
+  .blurb { margin-top: 8px; color: var(--text); font-size: 14px; line-height: 1.45; }
+  .name { font-size: 18px; }
+  .detail { color: var(--muted); font-size: 14px; }
+  .status { margin-top: 4px; font-size: 14px; }
+  .status.running, .status.waiting { color: var(--accent); }
+  .status.done, .status.skipped { color: var(--ok); }
+  .status.failed, .status.cancelled { color: var(--bad); }
+  .status-note { margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+  button {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    border-radius: 999px;
+    padding: 8px 14px;
+    font: inherit;
+    cursor: pointer;
+  }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); color: #241c0a; border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .result-actions { display: flex; gap: 16px; margin-top: 6px; }
+  button.open { padding: 0; border: 0; color: var(--accent); }
+  button.open:disabled { opacity: 1; cursor: pointer; }
+  .sheet { grid-column: 1 / -1; min-width: 0; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .sheet-bar { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+  .sheet-bar b { font-weight: 600; }
+  .sheet-actions { display: flex; gap: 8px; align-items: center; }
+  .sheet-note, .save-ok { margin: 8px 0; font-size: 13px; }
+  .sheet-note { color: var(--muted); }
+  .save-ok { color: var(--ok); }
+  .sheet-callout { margin: 8px 0 12px; color: var(--text); font-size: 14px; line-height: 1.55; white-space: pre-wrap; }
+  .follow { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; font-size: 14px; }
+  .sheet-scroll { overflow: auto; max-height: 70vh; }
+  .sheet table { width: max-content; border-collapse: collapse; font-size: 14px; line-height: 1.7; }
+  .sheet th, .sheet td { border-bottom: 1px solid var(--line); padding: 10px 12px; vertical-align: top; text-align: left; }
+  .sheet th.prose, .sheet td.prose { min-width: 320px; max-width: 420px; }
+  .sheet th.id, .sheet td.id { min-width: 88px; max-width: 110px; white-space: nowrap; }
+  .sheet th.edit, .sheet td.edit { min-width: 200px; max-width: 260px; }
+  .sheet th.yn, .sheet td.yn { min-width: 108px; max-width: 128px; }
+  .sheet th.status, .sheet td.status { min-width: 220px; max-width: 280px; }
+  .sheet input:disabled { opacity: 0.45; }
+  .sheet th { position: sticky; top: 0; background: #1c1f16; color: var(--accent); font-weight: 600; }
+  .sheet textarea, .sheet input, .sheet select { width: 100%; min-width: 140px; background: #10130c; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: 13px/1.45 inherit; }
+  .sheet textarea { min-height: 72px; resize: vertical; }
+  .sheet pre { max-height: 360px; }
+  .switch { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding-top: 2px; }
+  button.step-run { white-space: nowrap; }
+  .reply-line { display: flex; align-items: center; gap: 6px; }
+  .mini-help { position: relative; }
+  button.bang.mini { width: 22px; height: 22px; line-height: 20px; font-size: 13px; }
+  .mini-pop {
+    position: absolute;
+    right: 0;
+    top: 28px;
+    width: 232px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 12px;
+    z-index: 6;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: left;
+  }
+  .mini-pop[hidden] { display: none; }
+  .log-fold { margin-top: 10px; }
+  .log-fold summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .log-fold pre { min-height: 0; max-height: 180px; margin: 8px 0 0; }
+  .log-empty { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+  button.bang {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 50%;
+    color: var(--accent);
+    border-color: var(--accent);
+    font-weight: 700;
+    line-height: 24px;
+  }
+  .note { margin-top: 8px; max-width: 640px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .config-bar { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  button.fold { padding: 4px 12px; font-size: 14px; }
+  #config-panel[hidden] { display: none; }
+  .config-note { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+  .fields { display: grid; gap: 10px; margin-top: 14px; }
+  .fields label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+  .fields input {
+    width: 100%;
+    border: 1px solid var(--line);
+    background: #10130c;
+    color: var(--text);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font: 14px/1.4 Consolas, "Segoe UI", sans-serif;
+  }
+  .fields input:disabled { opacity: 0.6; }
+  .path-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+  .path-row label { margin: 0; }
+  button.browse { padding: 8px 12px; white-space: nowrap; }
+  .workspace { margin-top: 8px; color: var(--muted); font-size: 14px; }
+  .errors { margin-top: 10px; color: var(--bad); font-size: 14px; }
+  .errors p { margin: 0 0 4px; }
+  #mask {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: grid;
+    place-items: center;
+    padding: 24px;
+  }
+  #mask[hidden] { display: none; }
+  .dialog {
+    width: min(640px, 100%);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 20px;
+  }
+  .dialog h2 { margin: 0 0 8px; font-size: 20px; }
+  .dialog p { margin: 0; color: var(--muted); }
+  .dialog textarea.prompt-box {
+    width: 100%;
+    min-height: 140px;
+    margin-top: 12px;
+    box-sizing: border-box;
+    font: 13px/1.45 ui-monospace, Consolas, monospace;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    resize: vertical;
+    background: #f7f7f4;
+  }
+  .dialog .brief-path { margin-top: 8px; font-size: 12px; color: var(--muted); word-break: break-all; }
+  .diff { margin: 14px 0; display: grid; gap: 8px; font-size: 14px; }
+  .diff b { color: var(--text); font-weight: 600; }
+  #quit { color: var(--bad); }
+  .actions { display: flex; gap: 12px; align-items: center; }
+  #wipe { margin-left: auto; color: var(--bad); }
+  .proto-row { display: grid; grid-template-columns: 1fr 220px; gap: 10px; }
+  .eta { margin-top: 18px; }
+  .eta-row { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; }
+  .eta-row span:last-child { color: var(--muted); }
+  .track { margin-top: 8px; height: 8px; border-radius: 99px; background: #2a2e22; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: var(--accent); border-radius: 99px; }
+  pre {
+    margin: 0;
+    min-height: 0;
+    max-height: 480px;
+    overflow: auto;
+    background: #10130c;
+    border-radius: 12px;
+    padding: 12px;
+    color: #d9d2c3;
+    font: 13px/1.55 Consolas, monospace;
+    white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="title-row">
+      <div class="title-copy">
+        <p>Yinmo · 引码</p>
+        <h1>从原型到可编码计划</h1>
+      </div>
+      <div class="help-wrap">
+        <button type="button" class="bang" id="help" aria-label="执行说明">?</button>
+        <div id="help-pop" hidden>
+          <p><b>10</b> 用 Playwright 读原型。<b>20</b> 并行扫现有 Java 源码。这两步可以同时进行。</p>
+          <p><b>30</b> 初次执行写出确认单和最终修改执行计划。能唤起 Cursor 则自动交草稿；唤不起时会弹出话术，确认后复制到 Cursor。确认回复同理。面板会等待成果刷新。</p>
+          <p><b>40</b> 先校验计划；通过后尝试交 Cursor。唤不起同样弹话术复制。通过之前不改 Java。</p>
+          <p>确认状态：<b>确认</b>接受现有描述，最终答复置灰；<b>暂不确认跳过</b>必须写最终答复，将来做 TODO；<b>否</b>是默认；<b>根据最终答复重新描述疑问</b>必须写最终答复，下一轮只重写这一行的问题。</p>
+          <p>没有成果时显示<b>初次执行</b>，有成果时显示<b>清空重跑</b>。确认单里还有 AI 疑问要人回答时，30 才显示<b>确认回复</b>。</p>
+          <p>某步<b>失败</b>或<b>已停止</b>时不会自动清盘，也不会偷偷显示完成。按提示点右侧「清空重跑」或「初次执行」再来。</p>
+          <p>清空重跑 <b>10</b> 或 <b>20</b> 且已有 30/40 成果时，会先确认：同意后清空确认单、执行计划和 40 校验态，旧结果不能再当编码契约。</p>
+        </div>
+      </div>
+    </div>
+    <div class="config-bar">
+      <button type="button" class="fold" id="config-toggle">隐藏配置</button>
+    </div>
+    <div id="config-panel">
+      <p class="config-note">默认读取配置.json。执行时按页面上填写的内容来跑，校验通过后写回。访问密码留空则保持原密码，页面不显示已保存的密码。</p>
+      <div class="fields">
+        <div class="path-row">
+          <label>Java 项目<input id="java" autocomplete="off" spellcheck="false" placeholder="点「选择目录」用系统对话框选取"></label>
+          <button type="button" class="browse" data-browse="java" data-kind="directory">选择目录</button>
+        </div>
+        <div class="proto-row">
+          <label>原型<input id="proto" autocomplete="off" spellcheck="false"></label>
+          <label>访问密码<input id="code" type="password" autocomplete="new-password" spellcheck="false" placeholder="打开原型用的密码"></label>
+        </div>
+        <div class="path-row">
+          <label>代码规范文件<input id="spec" autocomplete="off" spellcheck="false" placeholder="点「选择文件」用系统对话框选取"></label>
+          <button type="button" class="browse" data-browse="spec" data-kind="file">选择文件</button>
+        </div>
+      </div>
+      <p class="config-note" id="env-tip" hidden></p>
+      <div class="workspace">工作空间 <b id="workspace"></b></div>
+      <div class="workspace">当前大步骤 <b id="progress-line">尚未开始</b></div>
+    </div>
+    <div class="errors" id="errors" hidden></div>
+  </header>
+  <ol id="stages"></ol>
+  <div class="actions">
+    <button id="stop" disabled>停止</button>
+    <button id="quit">关闭面板</button>
+    <button type="button" id="wipe">清空所有成果</button>
+  </div>
+  <div class="eta" id="eta" hidden>
+    <div class="eta-row"><span id="eta-label"></span><span id="eta-elapsed"></span></div>
+    <div class="track"><div class="fill" id="eta-fill"></div></div>
+  </div>
+</main>
+<div id="mask" hidden>
+  <div class="dialog" role="dialog" aria-modal="true">
+    <h2 id="dialog-title">将覆写配置.json</h2>
+    <p id="dialog-text">页面上的配置和配置.json不一致。继续执行会用页面上的内容覆写配置.json。</p>
+    <div class="diff" id="diff"></div>
+    <textarea class="prompt-box" id="dialog-prompt" hidden readonly></textarea>
+    <div class="brief-path" id="dialog-brief" hidden></div>
+    <div class="actions">
+      <button class="primary" id="dialog-ok" type="button">覆写并执行</button>
+      <button id="dialog-cancel" type="button">取消</button>
+    </div>
+  </div>
+</div>
+<script>
+let dock = null;
+const logOpen = new Set();
+const seenRunning = new Set();
+const emptyLogs = {
+  read: '还没有读取日志。执行 10 之后，页面名会记在这里。',
+  code: '还没有扫描日志。执行 20 之后，扫描结果会记在这里。',
+  review: '复核发生在 Cursor 对话里。这里只记是否唤起、第几次，以及结果。',
+  plan: '计划还没开始。30 全部确认且没有其他追问之后，这里会记下写出或阻断。'
+};
+const names = ['原型原文', '代码现状', '需求复核', '按计划编码'];
+const numbers = ['10', '20', '30', '40'];
+const blurbs = [
+  '用 Playwright 读取二期页面，留下每页正文。',
+  '并行扫描现有 Java 源码，标出已有接口与实体。',
+  '初次执行写出确认单和最终修改执行计划。确认回复只改计划。',
+  '校验确认单和最终修改执行计划。通过后才按计划改代码，跳过的只留 TODO。'
+];
+const ids = ['read', 'code', 'review', 'plan'];
+
+/* —— 面板状态 —— */
+let latest = null;
+let stateVersion = 0;
+let seeded = false;
+let checking = false;
+let pending = null;
+const readBudgetMs = 9 * 60 * 1000;
+
+function minutes(ms) {
+  return Math.max(1, Math.round(ms / 60000));
+}
+
+function estimate(state) {
+  if (!state || !state.running) return null;
+  const read = (state.stages || []).find((item) => item.id === 'read');
+  const review = (state.stages || []).find((item) => item.id === 'review');
+  const reading = read && read.status === 'running' && read.started_at;
+  const started = new Date(reading ? read.started_at : (review && review.started_at) || Date.now()).getTime();
+  const elapsed = Math.max(0, Date.now() - started);
+  const budget = reading ? readBudgetMs : 30000;
+  const overtime = elapsed > budget;
+  const remain = overtime ? 60000 : Math.max(60000, budget - elapsed);
+  const ratio = overtime ? 0.92 : Math.min(0.92, elapsed / budget);
+  return {
+    label: '大约还需 ' + minutes(remain) + ' 分钟',
+    elapsed: '已进行 ' + minutes(elapsed) + ' 分钟',
+    ratio
+  };
+}
+
+function paintEta() {
+  const box = document.querySelector('#eta');
+  const guess = estimate(latest);
+  if (!guess) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  document.querySelector('#eta-label').textContent = guess.label;
+  document.querySelector('#eta-elapsed').textContent = guess.elapsed;
+  document.querySelector('#eta-fill').style.width = Math.round(guess.ratio * 100) + '%';
+}
+
+function pageConfig() {
+  return {
+    java项目目录: document.querySelector('#java').value.trim(),
+    原型地址: document.querySelector('#proto').value.trim(),
+    代码规范文件: document.querySelector('#spec').value.trim(),
+    访问码: document.querySelector('#code').value
+  };
+}
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+}
+
+function showErrors(errors) {
+  const box = document.querySelector('#errors');
+  box.hidden = !errors.length;
+  box.innerHTML = errors.map((item) => '<p>' + esc(item) + '</p>').join('');
+}
+
+function paint(state) {
+  latest = state;
+  const config = state.config || {};
+  const java = document.querySelector('#java');
+  const proto = document.querySelector('#proto');
+  const spec = document.querySelector('#spec');
+  const code = document.querySelector('#code');
+  if (!seeded) {
+    java.value = config.java项目目录 || '';
+    proto.value = config.原型地址 || '';
+    spec.value = config.代码规范文件 || '';
+    code.value = '';
+    code.placeholder = config.访问码已设置 ? '已设置，留空则不改' : '打开原型用的密码';
+    seeded = true;
+  }
+  java.disabled = !!state.running;
+  proto.disabled = !!state.running;
+  spec.disabled = !!state.running;
+  code.disabled = !!state.running;
+  const canBrowse = config.可选目录浏览 !== false && config.运行环境 !== 'docker';
+  for (const btn of document.querySelectorAll('button.browse')) {
+    btn.disabled = !!state.running || !canBrowse;
+    btn.title = canBrowse ? '' : 'Docker 内不能弹 Windows 选目录，请用本机打开Yinmo.bat 或改 acr.env';
+  }
+  const envTip = document.querySelector('#env-tip');
+  if (config.运行环境 === 'docker') {
+    envTip.hidden = false;
+    envTip.textContent = '当前为 Docker：Java 请保持 /work/java（由 acr.env 的 YINMO_JAVA_HOST 挂载）。选目录请回本机「打开Yinmo.bat」，勿在容器里逛 /etc。';
+  } else {
+    envTip.hidden = true;
+    envTip.textContent = '';
+  }
+  document.querySelector('#workspace').textContent = config.工作空间 || '';
+  document.querySelector('#progress-line').textContent = state.progress || '尚未开始';
+  const scrolls = {};
+  const dockNode = document.querySelector('#dock');
+  if (dockNode) dockNode.remove();
+  for (const pre of document.querySelectorAll('pre[data-log]')) scrolls[pre.dataset.log] = pre.scrollTop;
+  const started = ids.filter((id) => {
+    const stage = (state.stages || []).find((item) => item.id === id) || {};
+    return stage.status === 'running' && !seenRunning.has(id);
+  });
+  if (started.length) {
+    for (const id of started) seenRunning.add(id);
+    logOpen.clear();
+    logOpen.add(started[0]);
+    dock = null;
+  }
+  document.querySelector('#stages').innerHTML = ids.map((id, index) => {
+    const stage = (state.stages || []).find((item) => item.id === id) || { status: 'idle', display: '待初次执行', note: '' };
+    if (stage.status !== 'running') seenRunning.delete(id);
+    const open = resultButtons((state.outputs || []).filter((item) => item.id === id));
+    const lines = (state.logs || []).filter((item) => item.stage === id);
+    const body = lines.length
+      ? '<pre data-log="' + id + '">' + esc(lines.map((item) => item.line).join('\n')) + '</pre>'
+      : '<p class="log-empty">' + emptyLogs[id] + '</p>';
+    const summary = lines.length ? '日志 ' + lines.length + ' 行' : '日志';
+    const fold = '<details class="log-fold"' + (logOpen.has(id) ? ' open' : '') + ' data-fold="' + id + '"><summary>' + summary + '</summary>' + body + '</details>';
+    const locked = state.running || checking ? ' disabled' : '';
+    const hasResult = hasStageResult(state, id);
+    const runLabel = stage.status === 'running' ? stepLabel(stage) : (hasResult ? '清空重跑' : '初次执行');
+    const retryOn = (stage.status === 'failed' || stage.status === 'cancelled') && !state.running && !checking ? ' on' : '';
+    const runButton = '<button type="button" class="step-run' + retryOn + '" data-run="' + id + '"' + locked + '>' + runLabel + '</button>';
+    const replyButton = id === 'review' && state.needsReply
+      ? '<div class="reply-line"><button type="button" class="step-run" data-reply="' + id + '"' + locked + '>确认回复</button><span class="mini-help"><button type="button" class="bang mini" data-reply-help aria-label="确认回复说明">?</button><span class="mini-pop" hidden>把确认单里填好的状态交回去。只改已有的最终修改执行计划，不重读原型。</span></span></div>'
+      : '';
+    const display = stage.display || stage.detail || stage.status || '待初次执行';
+    const note = stage.note ? '<div class="status-note">' + esc(stage.note) + '</div>' : '';
+    return '<li data-stage="' + id + '"><div class="index">' + numbers[index] + '</div><div><div class="name">' + names[index]
+      + '</div><div class="status ' + stage.status + '">' + esc(display) + '</div>' + note
+      + '<div class="blurb">' + blurbs[index] + '</div>' + open + fold + '</div><div class="switch">' + replyButton + runButton + '</div></li>';
+  }).join('');
+  if (dockNode && dock) {
+    const host = document.querySelector('#stages li[data-stage="' + dock.id + '"]');
+    if (host) host.appendChild(dockNode);
+  }
+  for (const pre of document.querySelectorAll('pre[data-log]')) {
+    const saved = scrolls[pre.dataset.log];
+    if (saved == null || pre.scrollHeight - saved - pre.clientHeight < 40) pre.scrollTop = pre.scrollHeight;
+    else pre.scrollTop = saved;
+  }
+  document.querySelector('#quit').textContent = state.running ? '关闭并停止本次执行' : '关闭面板';
+  document.querySelector('#stop').disabled = !state.running;
+  document.querySelector('#wipe').disabled = checking || !!state.running;
+  paintEta();
+}
+
+function hasStageResult(state, id) {
+  const stage = (state.stages || []).find((item) => item.id === id) || {};
+  const display = stage.display || '';
+  const status = stage.status || '';
+  const fresh = state.freshness || {};
+  // 以展示文案与可沿用成果为准（B1：10 完成不依赖工作空间 10_ 目录）
+  if (display.indexOf('完成-') === 0) return true;
+  if (display === '需求确认单待确认' || display.indexOf('等待 Cursor') === 0 || display.indexOf('确认回复第') === 0) return true;
+  if (status === 'waiting') return true;
+  if (id === 'read' && String(fresh.read || '').indexOf('沿用') === 0) return true;
+  if (id === 'code' && String(fresh.code || '').indexOf('沿用') >= 0) return true;
+  if (id === 'review' && String(fresh.review || '').indexOf('已有确认单') >= 0) return true;
+  if (id === 'plan') return status === 'done' || status === 'skipped' || display.indexOf('完成-') === 0;
+  return (state.outputs || []).some((item) => item.id === id);
+}
+
+async function refresh() {
+  const version = stateVersion;
+  const state = await fetch('/api/state').then((res) => res.json());
+  if (version !== stateVersion) return;
+  paint(state);
+}
+
+function resultButtons(items) {
+  const reviewItems = items.filter((item) => item.id === 'review');
+  const other = items.filter((item) => item.id !== 'review');
+  const buttons = [];
+  for (const output of other) {
+    if (!output.single) {
+      buttons.push('<button type="button" class="open" data-open="' + output.dir + '">打开成果目录</button>');
+      continue;
+    }
+    const label = '成果预览';
+    const on = dock && dock.path === output.path ? ' on' : '';
+    buttons.push('<button type="button" class="open' + on + '" data-preview="' + output.path + '" data-stage="' + output.id + '" data-role="">' + label + '</button>');
+  }
+  if (reviewItems.length) {
+    const sheet = reviewItems.find((item) => item.role === 'sheet');
+    const plan = reviewItems.find((item) => item.role === 'plan');
+    if (sheet) {
+      const on = dock && dock.path === sheet.path ? ' on' : '';
+      buttons.push('<button type="button" class="open' + on + '" data-preview="' + sheet.path + '" data-stage="review" data-role="sheet">确认单编辑预览</button>');
+    }
+    if (plan) {
+      const on = dock && dock.path === plan.path ? ' on' : '';
+      buttons.push('<button type="button" class="open' + on + '" data-preview="' + plan.path + '" data-stage="review" data-role="plan">预览最终执行计划</button>');
+    } else if (sheet) {
+      buttons.push('<button type="button" class="open" disabled title="Cursor 还在写，或这一轮还没写出计划">最终执行计划（等待写出）</button>');
+    }
+  }
+  if (!buttons.length) return '';
+  return '<div class="result-actions">' + buttons.join('') + '</div>';
+}
+
+function normalizeStatus(value) {
+  const text = String(value || '').trim();
+  if (text === '确认' || text.toUpperCase() === 'Y') return '确认';
+  if (text === '暂不确认跳过' || text === '跳过') return '暂不确认跳过';
+  if (text === '根据最终答复重新描述疑问' || text === '重新描述疑问') return '根据最终答复重新描述疑问';
+  return '否';
+}
+
+function columnKind(name) {
+  const text = String(name);
+  if (text.includes('最终答复')) return 'text';
+  if (text.includes('确认状态') || text.includes('是否确认')) return 'status';
+  if (text.includes('是否执行')) return 'yn';
+  return 'read';
+}
+
+function kindOf(name) {
+  const text = String(name);
+  if (dock && dock.role === 'plan') {
+    if (text.includes('动作') || text.includes('代码位置') || text.includes('改什么') || text.includes('不改什么') || text.includes('验收')) return 'text';
+    return 'read';
+  }
+  return columnKind(name);
+}
+
+function columnClass(name) {
+  const kind = kindOf(name);
+  if (kind === 'text') return 'edit';
+  if (kind === 'status') return 'status';
+  if (kind === 'yn') return 'yn';
+  if (String(name).includes('编号')) return 'id';
+  return 'prose';
+}
+
+function statusSelect(value, attrs) {
+  const current = normalizeStatus(value);
+  const options = ['确认', '暂不确认跳过', '否', '根据最终答复重新描述疑问'];
+  return '<select ' + attrs + ' data-status>' + options.map((opt) => '<option value="' + opt + '"' + (opt === current ? ' selected' : '') + '>' + opt + '</option>').join('') + '</select>';
+}
+
+function syncReplyLock(node) {
+  for (const select of node.querySelectorAll('select[data-status]')) {
+    const input = node.querySelector('input[data-row="' + select.dataset.row + '"]');
+    if (input) input.disabled = select.value === '确认';
+  }
+}
+
+function ynSelect(value, attrs, labels) {
+  const current = String(value || '').toUpperCase() === 'Y' ? 'Y' : String(value || '').toUpperCase() === 'N' ? 'N' : '';
+  const blank = current ? '' : '<option value=""></option>';
+  const yText = labels && labels.Y ? labels.Y : 'Y';
+  const nText = labels && labels.N ? labels.N : 'N';
+  return '<select ' + attrs + '>' + blank
+    + '<option value="Y"' + (current === 'Y' ? ' selected' : '') + '>' + yText + '</option>'
+    + '<option value="N"' + (current === 'N' ? ' selected' : '') + '>' + nText + '</option></select>';
+}
+
+function parseMarkdown(text) {
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+  const preface = [];
+  let columns = null;
+  const rows = [];
+  let inTable = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('|')) {
+      const cells = trimmed.replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
+      if (!columns) {
+        columns = cells;
+        inTable = true;
+        continue;
+      }
+      if (cells.every((cell) => /^:?-+:?$/.test(cell))) continue;
+      rows.push(cells);
+      continue;
+    }
+    if (!inTable) preface.push(line);
+  }
+  let follow = null;
+  const kept = [];
+  for (const line of preface) {
+    const match = line.match(/^是否还有其他追问\s*[：:]\s*([YNyn])?\s*$/);
+    if (match && follow === null) {
+      follow = (match[1] || '').toUpperCase();
+      continue;
+    }
+    kept.push(line);
+  }
+  return { preface: kept.join('\n').trim(), follow, columns: columns || [], rows };
+}
+
+function renderDock(info) {
+  const node = document.createElement('div');
+  node.id = 'dock';
+  node.className = 'sheet';
+  if (info.id === 'code') {
+    node.innerHTML = '<div class="sheet-bar"><b>代码目录</b><div class="sheet-actions"><button type="button" data-sheet-close>收起</button></div></div>'
+      + '<p class="sheet-note">' + (info.truncated ? '文件较长，这里只显示前面一段。' : '只读。这是扫描结果。') + '</p><pre></pre>';
+    node.querySelector('pre').textContent = info.text || '';
+    return node;
+  }
+  const model = parseMarkdown(info.text);
+  node._model = model;
+  const isPlan = info.role === 'plan';
+  const title = isPlan ? '最终修改执行计划' : '需求确认单';
+  const note = isPlan
+    ? '动作、代码位置、改什么、不改什么、验收可以改。确认状态以需求确认单为准。'
+    : '确认状态选确认时，最终答复置灰，可以留空。暂不确认跳过和根据最终答复重新描述疑问必须填写最终答复。否是默认。页面列不能改。最上面选 N 表示没有其他追问。';
+  const follow = isPlan || model.follow === null ? '' : '<label class="follow">是否还有其他追问 ' + ynSelect(model.follow, 'data-follow', { Y: 'Y 仍有追问', N: 'N 完成' }) + '</label>';
+  const callout = model.preface ? '<div class="sheet-callout">' + esc(model.preface) + '</div>' : '';
+  const head = model.columns.map((column) => '<th class="' + columnClass(column) + '">' + esc(columnKind(column) === 'status' && !isPlan ? '确认状态' : column) + '</th>').join('');
+  const body = model.rows.map((row, index) => '<tr>' + model.columns.map((column, col) => {
+    const kind = kindOf(column);
+    const value = row[col] || '';
+    const cls = columnClass(column);
+    if (kind === 'text') return '<td class="' + cls + '"><input type="text" data-row="' + index + '" data-col="' + col + '" value="' + esc(value) + '"></td>';
+    if (kind === 'status') return '<td class="' + cls + '">' + statusSelect(value, 'data-row="' + index + '" data-col="' + col + '"') + '</td>';
+    if (kind === 'yn') return '<td class="' + cls + '">' + ynSelect(value, 'data-row="' + index + '" data-col="' + col + '"') + '</td>';
+    return '<td class="' + cls + '">' + esc(value) + '</td>';
+  }).join('') + '</tr>').join('');
+  const canSave = model.columns.includes('需求编号') && !info.truncated;
+  node.innerHTML = '<div class="sheet-bar"><b>' + title + '</b><div class="sheet-actions"><span class="save-ok" hidden>已保存</span>'
+    + (canSave ? '<button type="button" data-save>保存</button>' : '')
+    + '<button type="button" data-sheet-close>收起</button></div></div>'
+    + '<p class="sheet-note">' + (info.truncated ? '文件不完整，不能保存。' : note) + '</p>'
+    + follow + callout
+    + '<div class="sheet-scroll"><table><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  syncReplyLock(node);
+  return node;
+}
+
+function closeSheet() {
+  dock = null;
+  const node = document.querySelector('#dock');
+  if (node) node.remove();
+}
+
+async function openPanel(id, path, role) {
+  if (dock && dock.path === path) {
+    closeSheet();
+    if (latest) paint(latest);
+    return;
+  }
+  const res = await fetch('/api/preview?path=' + encodeURIComponent(path));
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.kind !== 'file') {
+    showErrors(['这个成果不是单个文件，请打开成果目录。']);
+    return;
+  }
+  showErrors([]);
+  logOpen.clear();
+  dock = { id, role: role || '', path, text: data.text || '', truncated: !!data.truncated };
+  const node = renderDock(dock);
+  const old = document.querySelector('#dock');
+  if (old) old.remove();
+  document.body.appendChild(node);
+  if (latest) paint(latest);
+  const placed = document.querySelector('#dock');
+  if (placed) placed.scrollIntoView({ block: 'nearest' });
+}
+
+function sheetText(node) {
+  const model = node._model;
+  const follow = node.querySelector('[data-follow]');
+  const lines = [];
+  if (model.preface) lines.push(model.preface, '');
+  if (follow) lines.push('是否还有其他追问：' + follow.value, '');
+  const headers = model.columns.map((column) => columnKind(column) === 'status' && dock && dock.role !== 'plan' ? '确认状态' : column);
+  lines.push('| ' + headers.join(' | ') + ' |');
+  lines.push('| ' + model.columns.map(() => '---').join(' | ') + ' |');
+  model.rows.forEach((row, index) => {
+    const cells = model.columns.map((column, col) => {
+      const kind = kindOf(column);
+      const control = node.querySelector('[data-row="' + index + '"][data-col="' + col + '"]');
+      const value = kind === 'read' || !control ? (row[col] || '') : control.value;
+      return String(value).replace(/\|/g, '｜').replace(/\r?\n/g, ' ').trim();
+    });
+    lines.push('| ' + cells.join(' | ') + ' |');
+  });
+  lines.push('');
+  return lines.join('\n');
+}
+
+function replyProblems(node) {
+  const problems = [];
+  for (const select of node.querySelectorAll('select[data-status]')) {
+    if (select.value !== '暂不确认跳过' && select.value !== '根据最终答复重新描述疑问') continue;
+    const input = node.querySelector('input[data-row="' + select.dataset.row + '"]');
+    if (input && input.value.trim()) continue;
+    const id = select.closest('tr') && select.closest('tr').querySelector('td')
+      ? select.closest('tr').querySelector('td').textContent.trim()
+      : select.dataset.row;
+    problems.push(id + ' 选择了「' + select.value + '」，最终答复不能为空。');
+  }
+  return problems;
+}
+
+async function saveSheet() {
+  const node = document.querySelector('#dock');
+  if (!node || !dock || !node._model) return;
+  const problems = dock.id === 'review' ? replyProblems(node) : [];
+  if (problems.length) {
+    showErrors(problems);
+    return;
+  }
+  const button = node.querySelector('[data-save]');
+  if (button) button.disabled = true;
+  const text = sheetText(node);
+  let data = {};
+  try {
+    const res = await fetch('/api/save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: dock.path, text })
+    });
+    data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      showErrors([data.error || '没有保存']);
+      return;
+    }
+  } catch (error) {
+    showErrors(['保存没有完成']);
+    return;
+  } finally {
+    if (button) button.disabled = false;
+  }
+  showErrors([]);
+  dock.text = text;
+  const ok = node.querySelector('.save-ok');
+  if (ok) ok.hidden = false;
+  await refresh();
+}
+
+document.querySelector('#stages').addEventListener('toggle', (event) => {
+  const fold = event.target;
+  if (!fold.dataset || !fold.dataset.fold) return;
+  if (fold.open) {
+    logOpen.clear();
+    logOpen.add(fold.dataset.fold);
+    for (const other of document.querySelectorAll('details[data-fold]')) {
+      if (other !== fold) other.open = false;
+    }
+    if (dock) {
+      closeSheet();
+      if (latest) paint(latest);
+    }
+  } else logOpen.delete(fold.dataset.fold);
+}, true);
+
+document.querySelector('#stages').addEventListener('change', (event) => {
+  const status = event.target.closest('select[data-status]');
+  if (!status) return;
+  const node = document.querySelector('#dock');
+  if (node) syncReplyLock(node);
+});
+
+document.querySelector('#stages').addEventListener('click', async (event) => {
+  const tip = event.target.closest('[data-reply-help]');
+  if (tip) {
+    event.stopPropagation();
+    const pop = tip.parentElement.querySelector('.mini-pop');
+    const willOpen = pop.hidden;
+    for (const item of document.querySelectorAll('.mini-pop')) item.hidden = true;
+    pop.hidden = !willOpen;
+    return;
+  }
+  const reply = event.target.closest('[data-reply]');
+  if (reply) {
+    if (!reply.disabled) startRun(false, [reply.dataset.reply], 'reply');
+    return;
+  }
+  const step = event.target.closest('[data-run]');
+  if (step) {
+    if (!step.disabled) startRun(false, [step.dataset.run], 'clear');
+    return;
+  }
+  const save = event.target.closest('[data-save]');
+  if (save) {
+    await saveSheet();
+    return;
+  }
+  const shut = event.target.closest('[data-sheet-close]');
+  if (shut) {
+    closeSheet();
+    if (latest) paint(latest);
+    return;
+  }
+  const preview = event.target.closest('[data-preview]');
+  if (preview) {
+    await openPanel(preview.dataset.stage, preview.dataset.preview, preview.dataset.role || '');
+    return;
+  }
+  const opener = event.target.closest('[data-open]');
+  if (!opener) return;
+  logOpen.clear();
+  if (dock) closeSheet();
+  if (latest) paint(latest);
+  const res = await fetch('/api/open', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: opener.dataset.open })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) showErrors([data.error || '目录没有打开。']);
+  else showErrors([]);
+});
+
+function stepLabel(stage) {
+  if (!stage || stage.status !== 'running') return '单步执行';
+  const detail = stage.detail || '';
+  if (detail.startsWith('正在创建对话')) return '创建对话中';
+  if (detail.startsWith('正在整理')) return '整理正文中';
+  if (detail.startsWith('正在读取')) return '读取中';
+  if (detail.startsWith('正在扫描')) return '扫描中';
+  if (detail.startsWith('正在核对')) return '核对中';
+  if (detail.startsWith('正在校验')) return '校验中';
+  if (detail.startsWith('等待')) return '等待中';
+  return '执行中';
+}
+
+function chosenStrategies(steps, mode) {
+  const map = {};
+  for (const id of steps) map[id] = mode === 'reply' ? 'reply' : 'clear';
+  return map;
+}
+
+function showDialog(kind, options) {
+  document.querySelector('#dialog-title').textContent = options.title;
+  document.querySelector('#dialog-text').textContent = options.text;
+  document.querySelector('#dialog-ok').textContent = options.ok;
+  const diff = document.querySelector('#diff');
+  if (options.diffHtml) {
+    diff.hidden = false;
+    diff.innerHTML = options.diffHtml;
+  } else {
+    diff.hidden = true;
+    diff.innerHTML = '';
+  }
+  const promptBox = document.querySelector('#dialog-prompt');
+  const brief = document.querySelector('#dialog-brief');
+  if (options.prompt) {
+    promptBox.hidden = false;
+    promptBox.value = options.prompt;
+    brief.hidden = !options.brief;
+    brief.textContent = options.brief ? ('对话稿：' + options.brief) : '';
+  } else {
+    promptBox.hidden = true;
+    promptBox.value = '';
+    brief.hidden = true;
+    brief.textContent = '';
+  }
+  document.querySelector('#dialog-cancel').hidden = !!options.hideCancel;
+  if (pending) pending.kind = kind;
+  else if (kind === 'copy_prompt') pending = { kind: 'copy_prompt', prompt: options.prompt || '' };
+  document.querySelector('#mask').hidden = false;
+}
+
+async function copyPromptText(text) {
+  const value = String(text || '');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch (_) {}
+  try {
+    const box = document.querySelector('#dialog-prompt');
+    box.hidden = false;
+    box.value = value;
+    box.focus();
+    box.select();
+    return document.execCommand('copy');
+  } catch (_) {
+    return false;
+  }
+}
+
+async function startRun(confirmConfig, steps, mode) {
+  if ((checking && !confirmConfig) || (latest && latest.running)) return;
+  const fromPending = !!confirmConfig || (pending && pending.clearDownstream && pending.kind === 'downstream');
+  const config = fromPending && pending ? pending.config : pageConfig();
+  const selected = fromPending && pending ? pending.steps : steps;
+  const chosen = fromPending && pending ? pending.strategies : chosenStrategies(selected, mode);
+  const clearDownstream = !!(pending && pending.clearDownstream);
+  if (!selected || !selected.length) return;
+  if (!fromPending) pending = { steps: selected, strategies: chosen, config, clearDownstream: false };
+  checking = true;
+  if (latest && selected) {
+    latest.running = true;
+    for (const id of selected) {
+      const stage = (latest.stages || []).find((item) => item.id === id);
+      if (!stage) continue;
+      stage.status = 'running';
+      stage.detail = '正在校验';
+    }
+    paint(latest);
+  }
+  for (const button of document.querySelectorAll('.step-run')) button.disabled = true;
+  showErrors([]);
+  let data = {};
+  try {
+    const res = await fetch('/api/run', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        steps: selected,
+        strategies: chosen,
+        confirm: !!confirmConfig,
+        clearDownstream,
+        config
+      })
+    });
+    data = await res.json();
+  } catch (error) {
+    data = { ok: false, errors: ['校验请求没有完成'] };
+  }
+  if (data.needDownstreamConfirm) {
+    await refresh();
+    pending = {
+      steps: selected,
+      strategies: chosen,
+      config,
+      clearDownstream: true,
+      kind: 'downstream'
+    };
+    showDialog('downstream', {
+      title: '将同时清空 30 / 40',
+      text: data.message || '清空重跑 10/20 后，旧的确认单、执行计划和 40 校验结果不能再当编码契约。确认后会先清 30/40，再执行本步。',
+      ok: '清空 30/40 并继续'
+    });
+    checking = false;
+    if (latest) paint(latest);
+    return;
+  }
+  if (data.needConfirm) {
+    await refresh();
+    pending = {
+      steps: selected,
+      strategies: chosen,
+      config,
+      clearDownstream,
+      kind: 'config'
+    };
+    showDialog('config', {
+      title: '将覆写配置.json',
+      text: '页面上的配置和配置.json不一致。继续执行会用页面上的内容覆写配置.json。',
+      ok: '覆写并执行',
+      diffHtml: (data.changes || []).map((item) => '<div><b>' + esc(item.field) + '</b><div>配置.json：' + esc(item.from) + '</div><div>页面：' + esc(item.to) + '</div></div>').join('')
+    });
+    checking = false;
+    if (latest) paint(latest);
+    return;
+  }
+  checking = false;
+  pending = null;
+  document.querySelector('#mask').hidden = true;
+  if (!data.ok) {
+    showErrors(data.errors || ['校验没有通过']);
+    await refresh();
+    return;
+  }
+  showErrors([]);
+  refresh();
+}
+
+document.querySelector('#config-toggle').addEventListener('click', () => {
+  const panel = document.querySelector('#config-panel');
+  const hidden = !panel.hidden;
+  panel.hidden = hidden;
+  document.querySelector('#config-toggle').textContent = hidden ? '显示配置' : '隐藏配置';
+});
+
+document.querySelector('#config-panel').addEventListener('click', async (event) => {
+  const btn = event.target.closest('button.browse');
+  if (!btn || btn.disabled) return;
+  const targetId = btn.dataset.browse;
+  const kind = btn.dataset.kind === 'file' ? 'file' : 'directory';
+  const input = document.querySelector('#' + targetId);
+  if (!input) return;
+  btn.disabled = true;
+  showErrors([]);
+  let data = {};
+  try {
+    const res = await fetch('/api/pick-path', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind, start: input.value.trim() })
+    });
+    data = await res.json().catch(() => ({}));
+  } catch (_) {
+    data = { ok: false, error: '选择路径失败' };
+  }
+  const canBrowse = !(latest && latest.config && (latest.config.运行环境 === 'docker' || latest.config.可选目录浏览 === false));
+  btn.disabled = !!(latest && latest.running) || !canBrowse;
+  if (data.cancelled) return;
+  if (!data.ok || !data.path) {
+    showErrors([data.error || '没有选中路径']);
+    return;
+  }
+  input.value = data.path;
+  seeded = true;
+});
+document.querySelector('#help').addEventListener('click', (event) => {
+  event.stopPropagation();
+  const pop = document.querySelector('#help-pop');
+  pop.hidden = !pop.hidden;
+});
+document.addEventListener('click', (event) => {
+  const pop = document.querySelector('#help-pop');
+  if (!pop.hidden && !event.target.closest('.help-wrap')) pop.hidden = true;
+  if (!event.target.closest('.mini-help')) {
+    for (const item of document.querySelectorAll('.mini-pop')) item.hidden = true;
+  }
+});
+document.querySelector('#dialog-ok').addEventListener('click', async () => {
+  if (!pending) return;
+  if (pending.kind === 'copy_prompt') {
+    const ok = await copyPromptText(pending.prompt || document.querySelector('#dialog-prompt').value);
+    pending = null;
+    document.querySelector('#mask').hidden = true;
+    document.querySelector('#dialog-cancel').hidden = false;
+    if (!ok) showErrors(['复制失败，请手动全选文本框内容复制']);
+    else {
+      showErrors([]);
+      alert('已复制。请到 Cursor 粘贴后回车；写完成果后回面板刷新即可。');
+    }
+    if (latest) paint(latest);
+    return;
+  }
+  if (pending.kind === 'downstream') {
+    pending.clearDownstream = true;
+    startRun(false);
+    return;
+  }
+  startRun(true);
+});
+document.querySelector('#dialog-cancel').addEventListener('click', () => {
+  pending = null;
+  document.querySelector('#mask').hidden = true;
+  document.querySelector('#dialog-cancel').hidden = false;
+  checking = false;
+  if (latest) paint(latest);
+});
+
+document.querySelector('#stop').addEventListener('click', async () => {
+  await fetch('/api/stop', { method: 'POST' });
+});
+
+document.querySelector('#wipe').addEventListener('click', async () => {
+  if (checking || (latest && latest.running)) return;
+  document.querySelector('#wipe').disabled = true;
+  const res = await fetch('/api/clear', { method: 'POST' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    document.querySelector('#wipe').disabled = false;
+    showErrors([data.error || '没有清空']);
+    return;
+  }
+  location.reload();
+});
+
+document.querySelector('#quit').addEventListener('click', async () => {
+  await fetch('/api/shutdown', { method: 'POST' });
+  document.body.innerHTML = '<main><h1>面板已关闭</h1><p>可以关掉这个标签页。下次双击「打开Yinmo.bat」。</p></main>';
+});
+
+function needsLightRefresh(state) {
+  if (!state) return false;
+  const review = (state.stages || []).find((item) => item.id === 'review');
+  if (!review) return false;
+  if (review.status === 'waiting') return true;
+  const display = review.display || '';
+  return display === '等待 Cursor 写出成果' || display === '需求确认单待确认' || display.indexOf('确认回复第') === 0;
+}
+
+setInterval(paintEta, 1000);
+setInterval(() => {
+  if (checking) return;
+  if (latest && latest.running) refresh();
+  else if (needsLightRefresh(latest)) refresh();
+}, 2000);
+const source = new EventSource('/api/events');
+source.onmessage = (event) => {
+  let payload = {};
+  try {
+    payload = JSON.parse(event.data);
+  } catch (error) {
+    return;
+  }
+  if (!latest) {
+    refresh();
+    return;
+  }
+  stateVersion += 1;
+  if (payload.type === 'trim') {
+    const drop = new Set(payload.stages || []);
+    latest.logs = (latest.logs || []).filter((item) => !drop.has(item.stage));
+    paint(latest);
+    return;
+  }
+  if (payload.type === 'log' && payload.item) {
+    latest.logs = [...(latest.logs || []), payload.item].slice(-400);
+    paint(latest);
+    return;
+  }
+  if (payload.type === 'copy_prompt') {
+    pending = { kind: 'copy_prompt', prompt: payload.prompt || '' };
+    showDialog('copy_prompt', {
+      title: payload.title || '请复制话术到 Cursor',
+      text: payload.text || '无法自动打开 Cursor 对话草稿。确认后复制话术，到 Cursor 粘贴执行。',
+      ok: '复制话术',
+      prompt: payload.prompt || '',
+      brief: payload.brief || '',
+      hideCancel: false
+    });
+    return;
+  }
+  if (payload.type === 'state') {
+    const wasRunning = !!latest.running;
+    latest.running = payload.running;
+    latest.stages = payload.stages;
+    latest.freshness = payload.freshness;
+    if (payload.progress) latest.progress = payload.progress;
+    if (typeof payload.needsReply === 'boolean') latest.needsReply = payload.needsReply;
+    if (payload.outputs) latest.outputs = payload.outputs;
+    paint(latest);
+    if (wasRunning && !payload.running) refresh();
+    return;
+  }
+  refresh();
+};
+refresh();
+</script>
+</body>
+</html>
