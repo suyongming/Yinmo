@@ -2,7 +2,7 @@
  * Yinmo 10：用 Playwright 读取 HTML 原型里「只看二期页面」勾选后仍显示的页面。
  * 打开页面、切换演示账号、点评审情景，保存画面正文。访问码只读自配置.json，不写进运行记录或 Java 仓库。
  *
- * node 读取原型.mjs
+ * node read-prototype.mjs
  * 部分运行（不更新当前运行指针）：
  *   --role distributor --page m-home --max-pages 1 --max-actors 1 --max-scenarios 1
  */

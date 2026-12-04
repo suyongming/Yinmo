@@ -1,7 +1,7 @@
 /**
  * Yinmo 20：并行扫 Java 源码，写出代码目录。
  * 不改业务代码；引擎是 worker 扫源，不是 jQAssistant。
- * node 理解代码.mjs --out <代码目录.json>
+ * node scan-code.mjs --out <代码目录.json>
  */
 import fs from 'node:fs';
 import path from 'node:path';

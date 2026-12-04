@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { sheetRows as parseSheet } from './确认状态.mjs';
+import { sheetRows as parseSheet } from './confirm-status.mjs';
 import { catalogFile, sheetFile, planFile, readableDir, progressDir, FILES, DIRS } from './paths.mjs';
 
 const sidebarFile = path.join(process.env.APPDATA || '', 'Cursor', 'molten', 'sidebar-state.json');

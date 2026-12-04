@@ -1,5 +1,5 @@
 # dependencies
-工程本体/脚本/node_modules/
+app/scripts/node_modules/
 
 # local secrets / machine paths
 配置.json

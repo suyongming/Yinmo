@@ -9,8 +9,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openReviewDialog } from './唤起复核对话.mjs';
-import { sheetRows, followUpOf, followUpShouldStayOpen, planProblems, statusNeedsReply, isPlanReady } from './确认状态.mjs';
+import { openReviewDialog } from './open-review-dialog.mjs';
+import { sheetRows, followUpOf, followUpShouldStayOpen, planProblems, statusNeedsReply, isPlanReady } from './confirm-status.mjs';
 import {
   DIRS, FILES, PRODUCT_DIRS,
   catalogFile, sheetFile as sheetPathOf, planFile as planPathOf, progressDir
@@ -21,7 +21,7 @@ const toolRoot = path.resolve(here, '../..');
 const port = Number(process.env.YINMO_PORT || process.env.PIPELINE_PORT || 4731);
 // 本机默认只绑回环；Docker 里设 YINMO_HOST=0.0.0.0 才能从宿主机打开页面
 const host = String(process.env.YINMO_HOST || '127.0.0.1').trim() || '127.0.0.1';
-const pageFile = path.join(toolRoot, '工程本体', '面板', 'index.html');
+const pageFile = path.join(toolRoot, 'app', 'panel', 'index.html');
 
 const stages = [
   { id: 'read', name: '读取原型', status: 'idle', detail: '', display: '待初次执行', note: '', mode: '', attempt: 0, started_at: '', finished_at: '' },
@@ -533,62 +533,55 @@ function pickPath(kind, startPath) {
     return Promise.resolve({ ok: false, error: '选择目录/文件仅支持 Windows 本机面板。' });
   }
   const wantDir = kind === 'directory' || kind === 'dir' || kind === 'folder';
-  const initial = String(startPath || '').trim().replace(/'/g, "''");
-  const owner = [
-    'Add-Type -AssemblyName System.Windows.Forms | Out-Null',
-    '$owner = New-Object System.Windows.Forms.Form',
-    '$owner.TopMost = $true',
-    '$owner.ShowInTaskbar = $false',
-    '$owner.WindowState = "Minimized"',
-    '$owner.Opacity = 0',
-    '$null = $owner.Show()',
-    '$owner.Activate()'
-  ].join('; ');
-  const ps = wantDir
-    ? [
-      owner,
-      '$d = New-Object System.Windows.Forms.FolderBrowserDialog',
-      '$d.Description = "选择目录（用于配置，避免手打路径配错）"',
-      '$d.ShowNewFolderButton = $true',
-      initial ? ('if (Test-Path -LiteralPath \'' + initial + '\') { $d.SelectedPath = \'' + initial + '\' }') : '',
-      '$r = $d.ShowDialog($owner)',
-      '$owner.Close()',
-      'if ($r -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($d.SelectedPath) }'
-    ].filter(Boolean).join('; ')
-    : [
-      owner,
-      '$d = New-Object System.Windows.Forms.OpenFileDialog',
-      '$d.Title = "选择文件（用于配置，避免手打路径配错）"',
-      '$d.Filter = "Markdown/文本|*.md;*.txt;*.json|所有文件|*.*"',
-      '$d.CheckFileExists = $true',
-      initial ? (
-        'try { if (Test-Path -LiteralPath \'' + initial + '\' -PathType Leaf) { $d.InitialDirectory = [IO.Path]::GetDirectoryName(\'' + initial + '\'); $d.FileName = [IO.Path]::GetFileName(\'' + initial + '\') }'
-        + ' elseif (Test-Path -LiteralPath \'' + initial + '\' -PathType Container) { $d.InitialDirectory = \'' + initial + '\' } } catch {}'
-      ) : '',
-      '$r = $d.ShowDialog($owner)',
-      '$owner.Close()',
-      'if ($r -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($d.FileName) }'
-    ].filter(Boolean).join('; ');
+  const pickKind = wantDir ? 'directory' : 'file';
+  // 相对路径先落到绝对，方便对话框定位；选完再 portableConfigPath 收回相对
+  const rawStart = String(startPath || '').trim();
+  const absoluteStart = rawStart
+    ? (path.isAbsolute(rawStart) ? path.resolve(rawStart) : resolveConfigPath(rawStart))
+    : '';
+  const script = path.join(here, 'pick-path.ps1');
 
   return new Promise((resolve) => {
-    const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', ps], {
+    const child = spawn('powershell.exe', [
+      '-NoProfile',
+      '-STA',
+      '-ExecutionPolicy', 'Bypass',
+      '-File', script,
+      '-Kind', pickKind,
+      '-Start', absoluteStart
+    ], {
       windowsHide: false,
       stdio: ['ignore', 'pipe', 'pipe']
     });
-    let out = '';
+    const chunks = [];
     let err = '';
-    child.stdout.on('data', (chunk) => { out += String(chunk); });
+    child.stdout.on('data', (chunk) => { chunks.push(Buffer.from(chunk)); });
     child.stderr.on('data', (chunk) => { err += String(chunk); });
     child.on('error', (error) => {
       resolve({ ok: false, error: '无法打开系统对话框：' + (error.message || String(error)) });
     });
-    child.on('exit', () => {
-      const chosen = out.replace(/\r?\n/g, '').trim();
+    child.on('exit', (code) => {
+      const b64 = Buffer.concat(chunks).toString('utf8').replace(/\s+/g, '').trim();
+      if (!b64) {
+        resolve({
+          ok: false,
+          cancelled: true,
+          error: err.trim() || (code ? ('选择对话框异常退出：' + code) : '已取消选择')
+        });
+        return;
+      }
+      let chosen = '';
+      try {
+        chosen = Buffer.from(b64, 'base64').toString('utf8').trim();
+      } catch {
+        resolve({ ok: false, error: '选择路径解码失败' });
+        return;
+      }
       if (!chosen) {
         resolve({ ok: false, cancelled: true, error: err.trim() || '已取消选择' });
         return;
       }
-      resolve({ ok: true, path: chosen.split(path.sep).join('/') });
+      resolve({ ok: true, path: portableConfigPath(chosen) });
     });
   });
 }
@@ -734,7 +727,7 @@ function killAll() {
 async function runRead() {
   mark('read', 'running', '正在读取原型');
   log('read', '清空重跑：整遍重读。完成前不替换当前运行，也不删除已有正文。历史运行目录保留。');
-  const child = spawnNode([path.join(here, '读取原型.mjs'), '--workers', '12']);
+  const child = spawnNode([path.join(here, 'read-prototype.mjs'), '--workers', '12']);
   pipe(child, 'read');
   const code = await waitChild(child);
   if (cancelRequested) {
@@ -768,7 +761,7 @@ async function runCode() {
   const staging = out + '.__new';
   fs.rmSync(staging, { force: true });
   log('code', '清空重跑：整遍扫描。成功后才替换代码目录，失败则保留原文件。');
-  const child = spawnNode([path.join(here, '理解代码.mjs'), '--out', staging]);
+  const child = spawnNode([path.join(here, 'scan-code.mjs'), '--out', staging]);
   pipe(child, 'code');
   const code = await waitChild(child);
   if (cancelRequested) {
@@ -806,7 +799,7 @@ async function runReview(selected) {
   }
   mark('review', 'running', '正在整理正文');
   log('review', '清空重跑：确认单里的答复保留。正文在整理通过后才替换。按 ' + current.run_id + ' 和代码目录重新整理。');
-  const child = spawnNode([path.join(here, '整理给人看.mjs')]);
+  const child = spawnNode([path.join(here, 'materialize-readable.mjs')]);
   pipe(child, 'review');
   const code = await waitChild(child);
   if (cancelRequested) {
@@ -999,29 +992,94 @@ function hasDownstreamProducts(roots) {
   return hasSheet(roots) || hasPlanFile(roots) || stageOf('plan').status === 'done';
 }
 
-/** 清 30/40 成果与校验态；不清 10/20。给上游清空重跑用。 */
+function resetStage(id) {
+  const stage = stageOf(id);
+  if (!stage) return;
+  stage.status = 'idle';
+  stage.detail = '';
+  stage.display = '待初次执行';
+  stage.note = '';
+  stage.mode = '';
+  stage.attempt = 0;
+  stage.started_at = '';
+  stage.finished_at = '';
+}
+
+/** 清 30/40 成果与校验态；不清 10/20。给上游清空/清空重跑用。 */
 function clearDownstreamProducts() {
   const roots = loadRoots();
-  if (!roots.workspace || !fs.existsSync(roots.workspace)) return;
-  fs.rmSync(path.join(roots.workspace, DIRS.review), { recursive: true, force: true });
-  fs.rmSync(path.join(roots.workspace, '40_需求执行计划_AI'), { recursive: true, force: true });
-  for (const name of [FILES.execution, FILES.dialogIndex, '03对话稿.md', '30确认回复稿.md', '40对话稿.md']) {
-    fs.rmSync(path.join(progressDir(roots.workspace), name), { force: true });
+  if (roots.workspace && fs.existsSync(roots.workspace)) {
+    fs.rmSync(path.join(roots.workspace, DIRS.review), { recursive: true, force: true });
+    fs.rmSync(path.join(roots.workspace, '40_需求执行计划_AI'), { recursive: true, force: true });
+    for (const name of [FILES.execution, FILES.dialogIndex, '03对话稿.md', '30确认回复稿.md', '40对话稿.md']) {
+      fs.rmSync(path.join(progressDir(roots.workspace), name), { force: true });
+    }
   }
-  for (const id of ['review', 'plan']) {
-    const stage = stageOf(id);
-    stage.status = 'idle';
-    stage.detail = '';
-    stage.display = '待初次执行';
-    stage.note = '';
-    stage.mode = '';
-    stage.attempt = 0;
-    stage.started_at = '';
-    stage.finished_at = '';
-  }
-  log('yinmo', '已清空 30/40 成果（上游重跑，旧确认单与计划不能再当契约用）');
+  resetStage('review');
+  resetStage('plan');
+  log('yinmo', '已清空 30/40 成果（上游清空或重跑，旧确认单与计划不能再当契约用）');
   saveProgress();
   publish();
+}
+
+/**
+ * 单步清空：只删该步成果/状态，不重跑。
+ * 10/20 若已有 30/40，需 clearDownstream 确认后再清下游。
+ * 30 会连带清 40；40 只清校验态，不动确认单与计划文件。
+ */
+function clearStep(id, options = {}) {
+  if (running) return { ok: false, error: '正在执行，不能清空。' };
+  if (!stepOrder.includes(id)) return { ok: false, error: '步骤只能是 10、20、30、40。' };
+  const roots = loadRoots();
+  const clearDownstream = !!options.clearDownstream;
+  if ((id === 'read' || id === 'code') && hasDownstreamProducts(roots) && !clearDownstream) {
+    return {
+      ok: false,
+      needDownstreamConfirm: true,
+      message: '清空 10/20 会使 30 的确认单、最终修改执行计划和 40 的校验结果失效。确认后会先清空 30/40，再清本步成果。旧文件不能再当编码契约用。'
+    };
+  }
+
+  if ((id === 'read' || id === 'code') && (clearDownstream || hasDownstreamProducts(roots))) {
+    clearDownstreamProducts();
+  }
+
+  if (id === 'read') {
+    if (roots.workspace && fs.existsSync(roots.workspace)) {
+      fs.rmSync(path.join(roots.workspace, DIRS.read), { recursive: true, force: true });
+      fs.rmSync(path.join(roots.workspace, DIRS.read) + '.__new', { recursive: true, force: true });
+      fs.rmSync(path.join(progressDir(roots.workspace), '读取完整度.md'), { force: true });
+    }
+    const pointers = [path.join(roots.runsRoot, '当前运行.json')];
+    const javaDir = roots.config['java项目目录'];
+    if (javaDir) pointers.push(path.join(javaDir, 'doc', 'ai', '原型读取', '当前运行.json'));
+    for (const file of pointers) fs.rmSync(file, { force: true });
+    resetStage('read');
+    clearStageLogs(new Set(['read']));
+    log('yinmo', '已清空 10：去掉当前运行指针与工作空间原型正文；历史 RD-* 保留。');
+  } else if (id === 'code') {
+    if (roots.workspace && fs.existsSync(roots.workspace)) {
+      fs.rmSync(path.join(roots.workspace, DIRS.code), { recursive: true, force: true });
+      fs.rmSync(path.join(roots.workspace, '20_代码现状索引_jQAssistant解析代码'), { recursive: true, force: true });
+    }
+    resetStage('code');
+    clearStageLogs(new Set(['code']));
+    log('yinmo', '已清空 20：已删除代码目录索引。');
+  } else if (id === 'review') {
+    clearDownstreamProducts();
+    clearStageLogs(new Set(['review', 'plan']));
+  } else if (id === 'plan') {
+    if (roots.workspace && fs.existsSync(roots.workspace)) {
+      fs.rmSync(path.join(progressDir(roots.workspace), '40对话稿.md'), { force: true });
+    }
+    resetStage('plan');
+    clearStageLogs(new Set(['plan']));
+    log('yinmo', '已清空 40：仅清校验态，不改确认单与计划文件。');
+  }
+
+  saveProgress();
+  publish();
+  return { ok: true, step: id };
 }
 
 function needsDownstreamClear(steps, strategies) {
@@ -1377,7 +1435,7 @@ function ensureWorkspace(javaDir) {
   pointer = {
     schema_version: 1,
     ai_engineering_root: '',
-    engine_core_root: '工程本体',
+    engine_core_root: 'app',
     workspace_id: workspaceId,
     workspace_name: name,
     workspace_root: workspaceRoot.split(path.sep).join('/'),
@@ -1410,16 +1468,7 @@ function clearProducts() {
   const javaDir = roots.config['java项目目录'];
   if (javaDir) pointers.push(path.join(javaDir, 'doc', 'ai', '原型读取', '当前运行.json'));
   for (const file of pointers) fs.rmSync(file, { force: true });
-  for (const stage of stages) {
-    stage.status = 'idle';
-    stage.detail = '';
-    stage.display = '待初次执行';
-    stage.note = '';
-    stage.mode = '';
-    stage.attempt = 0;
-    stage.started_at = '';
-    stage.finished_at = '';
-  }
+  for (const stage of stages) resetStage(stage.id);
   logs.length = 0;
   saveProgress();
   publish();
@@ -1548,6 +1597,15 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (req.method === 'POST' && url.pathname === '/api/clear') {
+    const body = await readBody(req);
+    const step = String(body.step || '').trim();
+    if (step) {
+      const cleared = clearStep(step, { clearDownstream: !!body.clearDownstream });
+      const code = cleared.ok ? 200 : (cleared.needDownstreamConfirm ? 200 : 409);
+      res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(cleared));
+      return;
+    }
     const cleared = clearProducts();
     res.writeHead(cleared.ok ? 200 : 409, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(cleared));

@@ -1,7 +1,7 @@
 /**
  * Yinmo 30 前置：把一次原型读取整理成按页面打开的目录，并写出读取完整度。
  * 不改 Java，不写确认单。
- * node 整理给人看.mjs
+ * node materialize-readable.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';

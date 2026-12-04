@@ -109,6 +109,15 @@
   .sheet pre { max-height: 360px; }
   .switch { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding-top: 2px; }
   button.step-run { white-space: nowrap; }
+  button.step-clear {
+    white-space: nowrap;
+    color: var(--bad);
+    border-color: #5a4038;
+    background: transparent;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  button.step-clear:disabled { opacity: 0.4; }
   .reply-line { display: flex; align-items: center; gap: 6px; }
   .mini-help { position: relative; }
   button.bang.mini { width: 22px; height: 22px; line-height: 20px; font-size: 13px; }
@@ -237,8 +246,9 @@
           <p><b>40</b> 先校验计划；通过后尝试交 Cursor。唤不起同样弹话术复制。通过之前不改 Java。</p>
           <p>确认状态：<b>确认</b>接受现有描述，最终答复置灰；<b>暂不确认跳过</b>必须写最终答复，将来做 TODO；<b>否</b>是默认；<b>根据最终答复重新描述疑问</b>必须写最终答复，下一轮只重写这一行的问题。</p>
           <p>没有成果时显示<b>初次执行</b>，有成果时显示<b>清空重跑</b>。确认单里还有 AI 疑问要人回答时，30 才显示<b>确认回复</b>。</p>
-          <p>某步<b>失败</b>或<b>已停止</b>时不会自动清盘，也不会偷偷显示完成。按提示点右侧「清空重跑」或「初次执行」再来。</p>
-          <p>清空重跑 <b>10</b> 或 <b>20</b> 且已有 30/40 成果时，会先确认：同意后清空确认单、执行计划和 40 校验态，旧结果不能再当编码契约。</p>
+          <p><b>清空</b>只删该步成果/状态，不重跑。<b>清空重跑</b>是删完（或按该步规则替换）后再执行一遍。二者不同。</p>
+          <p>某步<b>失败</b>或<b>已停止</b>时不会自动清盘，也不会偷偷显示完成。按提示点右侧「清空重跑」或「初次执行」再来；也可先点「清空」再初次执行。</p>
+          <p>清空或清空重跑 <b>10</b> / <b>20</b> 且已有 30/40 成果时，会先确认：同意后清空确认单、执行计划和 40 校验态。清空 <b>30</b> 会连带清 40；清空 <b>40</b> 只清校验态，不动确认单与计划。</p>
         </div>
       </div>
     </div>
@@ -436,6 +446,9 @@ function paint(state) {
     const runLabel = stage.status === 'running' ? stepLabel(stage) : (hasResult ? '清空重跑' : '初次执行');
     const retryOn = (stage.status === 'failed' || stage.status === 'cancelled') && !state.running && !checking ? ' on' : '';
     const runButton = '<button type="button" class="step-run' + retryOn + '" data-run="' + id + '"' + locked + '>' + runLabel + '</button>';
+    const clearable = canClearStep(state, id);
+    const clearLocked = locked || !clearable ? ' disabled' : '';
+    const clearButton = '<button type="button" class="step-clear" data-clear="' + id + '"' + clearLocked + ' title="只清空本步成果，不重跑">清空</button>';
     const replyButton = id === 'review' && state.needsReply
       ? '<div class="reply-line"><button type="button" class="step-run" data-reply="' + id + '"' + locked + '>确认回复</button><span class="mini-help"><button type="button" class="bang mini" data-reply-help aria-label="确认回复说明">?</button><span class="mini-pop" hidden>把确认单里填好的状态交回去。只改已有的最终修改执行计划，不重读原型。</span></span></div>'
       : '';
@@ -443,7 +456,7 @@ function paint(state) {
     const note = stage.note ? '<div class="status-note">' + esc(stage.note) + '</div>' : '';
     return '<li data-stage="' + id + '"><div class="index">' + numbers[index] + '</div><div><div class="name">' + names[index]
       + '</div><div class="status ' + stage.status + '">' + esc(display) + '</div>' + note
-      + '<div class="blurb">' + blurbs[index] + '</div>' + open + fold + '</div><div class="switch">' + replyButton + runButton + '</div></li>';
+      + '<div class="blurb">' + blurbs[index] + '</div>' + open + fold + '</div><div class="switch">' + replyButton + runButton + clearButton + '</div></li>';
   }).join('');
   if (dockNode && dock) {
     const host = document.querySelector('#stages li[data-stage="' + dock.id + '"]');
@@ -474,6 +487,15 @@ function hasStageResult(state, id) {
   if (id === 'review' && String(fresh.review || '').indexOf('已有确认单') >= 0) return true;
   if (id === 'plan') return status === 'done' || status === 'skipped' || display.indexOf('完成-') === 0;
   return (state.outputs || []).some((item) => item.id === id);
+}
+
+/** 有成果、失败/停止残留态时可点「清空」（只清不跑） */
+function canClearStep(state, id) {
+  if (!state || state.running || checking) return false;
+  const stage = (state.stages || []).find((item) => item.id === id) || {};
+  if (stage.status === 'running') return false;
+  if (stage.status === 'failed' || stage.status === 'cancelled') return true;
+  return hasStageResult(state, id);
 }
 
 async function refresh() {
@@ -785,6 +807,11 @@ document.querySelector('#stages').addEventListener('click', async (event) => {
     if (!reply.disabled) startRun(false, [reply.dataset.reply], 'reply');
     return;
   }
+  const clear = event.target.closest('[data-clear]');
+  if (clear) {
+    if (!clear.disabled) clearStepOnly(clear.dataset.clear);
+    return;
+  }
   const step = event.target.closest('[data-run]');
   if (step) {
     if (!step.disabled) startRun(false, [step.dataset.run], 'clear');
@@ -891,6 +918,50 @@ async function copyPromptText(text) {
   }
 }
 
+async function clearStepOnly(stepId, options) {
+  if (checking || (latest && latest.running)) return;
+  const fromConfirm = !!(options && options.clearDownstream);
+  checking = true;
+  for (const button of document.querySelectorAll('.step-run, .step-clear')) button.disabled = true;
+  showErrors([]);
+  let data = {};
+  try {
+    const res = await fetch('/api/clear', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        step: stepId,
+        clearDownstream: !!(options && options.clearDownstream)
+      })
+    });
+    data = await res.json();
+  } catch (error) {
+    data = { ok: false, error: '清空请求没有完成' };
+  }
+  if (data.needDownstreamConfirm) {
+    pending = { kind: 'clear_step', step: stepId, clearDownstream: true };
+    showDialog('clear_step', {
+      title: '将同时清空 30 / 40',
+      text: data.message || '清空 10/20 会使 30/40 失效。确认后会先清 30/40，再清本步成果。',
+      ok: '清空 30/40 并清空本步'
+    });
+    checking = false;
+    if (latest) paint(latest);
+    return;
+  }
+  checking = false;
+  pending = null;
+  document.querySelector('#mask').hidden = true;
+  if (!data.ok) {
+    showErrors([data.error || '没有清空']);
+    if (latest) paint(latest);
+    return;
+  }
+  showErrors([]);
+  await refresh();
+  if (!fromConfirm && latest) paint(latest);
+}
+
 async function startRun(confirmConfig, steps, mode) {
   if ((checking && !confirmConfig) || (latest && latest.running)) return;
   const fromPending = !!confirmConfig || (pending && pending.clearDownstream && pending.kind === 'downstream');
@@ -911,7 +982,7 @@ async function startRun(confirmConfig, steps, mode) {
     }
     paint(latest);
   }
-  for (const button of document.querySelectorAll('.step-run')) button.disabled = true;
+  for (const button of document.querySelectorAll('.step-run, .step-clear')) button.disabled = true;
   showErrors([]);
   let data = {};
   try {
@@ -1043,6 +1114,12 @@ document.querySelector('#dialog-ok').addEventListener('click', async () => {
     if (latest) paint(latest);
     return;
   }
+  if (pending.kind === 'clear_step') {
+    const step = pending.step;
+    pending = null;
+    clearStepOnly(step, { clearDownstream: true });
+    return;
+  }
   if (pending.kind === 'downstream') {
     pending.clearDownstream = true;
     startRun(false);
@@ -1065,7 +1142,11 @@ document.querySelector('#stop').addEventListener('click', async () => {
 document.querySelector('#wipe').addEventListener('click', async () => {
   if (checking || (latest && latest.running)) return;
   document.querySelector('#wipe').disabled = true;
-  const res = await fetch('/api/clear', { method: 'POST' });
+  const res = await fetch('/api/clear', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({})
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     document.querySelector('#wipe').disabled = false;

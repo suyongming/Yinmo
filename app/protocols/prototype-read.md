@@ -37,7 +37,7 @@
 ## 怎么反复运行
 
 ```text
-node 工程本体/脚本/读取原型.mjs
+node app/scripts/read-prototype.mjs
 ```
 
 访问码读取 `配置.json` 的 `访问码`。
